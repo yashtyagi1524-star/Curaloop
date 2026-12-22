@@ -29,7 +29,9 @@ export const TIMELINE_TYPES = {
 } as const;
 export type TimelineType = keyof typeof TIMELINE_TYPES;
 
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+// 4 MB: Vercel serverless functions reject request bodies over 4.5 MB.
+export const MAX_UPLOAD_MB = 4;
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 export const ALLOWED_MIME = ["application/pdf", "image/jpeg", "image/png"] as const;
 
 export const DISCLAIMER =

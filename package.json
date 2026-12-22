@@ -12,7 +12,8 @@
     "db:reset": "prisma migrate reset --force",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "tsx scripts/smoke.ts && tsx scripts/actions-smoke.ts"
+    "test:e2e": "tsx scripts/smoke.ts && tsx scripts/actions-smoke.ts && tsx scripts/full-test.ts",
+    "vercel-build": "node scripts/vercel-build.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

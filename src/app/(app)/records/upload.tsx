@@ -6,7 +6,7 @@ import { FileUp, Loader2, UploadCloud } from "lucide-react";
 import { uploadDocument } from "@/app/actions/data";
 import { Modal } from "@/components/client";
 import { Button, Field, Input, Select } from "@/components/ui";
-import { DOC_CATEGORIES, MAX_UPLOAD_BYTES } from "@/lib/constants";
+import { DOC_CATEGORIES, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 export function UploadButton() {
@@ -20,7 +20,7 @@ export function UploadButton() {
   const pick = (f: File | undefined) => {
     if (!f) return;
     if (!["application/pdf", "image/jpeg", "image/png"].includes(f.type)) return toast.error("Only PDF, JPG and PNG files are allowed");
-    if (f.size > MAX_UPLOAD_BYTES) return toast.error("File is larger than 10 MB");
+    if (f.size > MAX_UPLOAD_BYTES) return toast.error(`File is larger than ${MAX_UPLOAD_MB} MB`);
     setFile(f);
   };
 
@@ -73,7 +73,7 @@ export function UploadButton() {
             ) : (
               <>
                 <p className="mt-2 text-sm font-medium">Drop a file here or click to browse</p>
-                <p className="text-xs text-muted">PDF, JPG or PNG · up to 10 MB · stored privately</p>
+                <p className="text-xs text-muted">PDF, JPG or PNG · up to {MAX_UPLOAD_MB} MB · stored privately</p>
               </>
             )}
             <input type="file" accept="application/pdf,image/jpeg,image/png" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />

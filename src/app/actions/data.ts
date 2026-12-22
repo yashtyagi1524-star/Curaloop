@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { PATIENT_COOKIE, requireUser } from "@/lib/auth";
 import { AuthzError, can, requireCtx } from "@/lib/permissions";
 import { audit, notify, notifyCircle } from "@/lib/events";
-import { DOC_CATEGORY_KEYS, MAX_UPLOAD_BYTES, PERMISSION_KEYS, PERMISSIONS } from "@/lib/constants";
+import { DOC_CATEGORY_KEYS, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, PERMISSION_KEYS, PERMISSIONS } from "@/lib/constants";
 import { deleteFile, readFile, saveFile, sniffMime } from "@/lib/storage";
 import { extractPdfText } from "@/lib/extract";
 import { AIUnavailableError, explainDocument } from "@/lib/ai";
@@ -48,7 +48,7 @@ export async function uploadDocument(fd: FormData) {
     const meta = DocMeta.parse(Object.fromEntries(fd));
     const file = fd.get("file");
     if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Please choose a file" };
-    if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: "File is larger than 10 MB" };
+    if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: `File is larger than ${MAX_UPLOAD_MB} MB` };
     const buf = Buffer.from(await file.arrayBuffer());
     const mime = sniffMime(buf);
     if (!mime) return { ok: false, error: "Only PDF, JPG and PNG files are allowed" };

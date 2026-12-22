@@ -4,8 +4,8 @@ const nextConfig: NextConfig = {
   // Keep PDF.js (unpdf) out of the server bundle.
   serverExternalPackages: ["unpdf"],
   experimental: {
-    serverActions: { bodySizeLimit: "11mb" }, // 10 MB uploads + form overhead
-    middlewareClientMaxBodySize: "11mb", // middleware otherwise truncates bodies at 10 MB
+    serverActions: { bodySizeLimit: "5mb" }, // 4 MB uploads + form overhead
+    middlewareClientMaxBodySize: "5mb",
   },
   async headers() {
     return [

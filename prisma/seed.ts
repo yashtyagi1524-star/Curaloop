@@ -11,6 +11,16 @@ import crypto from "crypto";
 const db = new PrismaClient();
 const STORAGE = path.resolve(process.cwd(), process.env.STORAGE_DIR || "./storage");
 const PASSWORD = "Demo@1234";
+const DB_STORAGE = process.env.STORAGE_DRIVER === "db";
+
+async function putFile(key: string, buf: Buffer) {
+  if (DB_STORAGE) {
+    await db.storedFile.create({ data: { key, data: new Uint8Array(buf) } });
+    return;
+  }
+  await fs.mkdir(path.dirname(path.join(STORAGE, key)), { recursive: true });
+  await fs.writeFile(path.join(STORAGE, key), buf);
+}
 
 /** Build a minimal valid single-page PDF containing text lines (Helvetica). */
 function makePdf(lines: string[]) {
@@ -86,10 +96,18 @@ const REPORTS = [
 ];
 
 async function main() {
-  console.log("Seeding DEMO DATA (synthetic)…");
   const emails = ["ramesh.demo@curaloop.test", "priya.demo@curaloop.test", "arjun.demo@curaloop.test"];
+  // Deploy builds pass --if-missing so redeploys never wipe existing demo data.
+  if (process.argv.includes("--if-missing") && (await db.user.findUnique({ where: { email: emails[0] } }))) {
+    console.log("Demo data already present, skipping seed.");
+    return;
+  }
+  console.log("Seeding DEMO DATA (synthetic)…");
   const old = await db.user.findMany({ where: { email: { in: emails } }, select: { id: true } });
-  for (const u of old) await fs.rm(path.join(STORAGE, u.id), { recursive: true, force: true });
+  for (const u of old) {
+    if (DB_STORAGE) await db.storedFile.deleteMany({ where: { key: { startsWith: `${u.id}/` } } });
+    else await fs.rm(path.join(STORAGE, u.id), { recursive: true, force: true });
+  }
   await db.user.deleteMany({ where: { email: { in: emails } } });
 
   const hash = await bcrypt.hash(PASSWORD, 12);
@@ -129,8 +147,7 @@ async function main() {
   for (const r of REPORTS) {
     const buf = makePdf(r.lines);
     const key = `${ramesh.id}/${crypto.randomUUID()}.pdf`;
-    await fs.mkdir(path.join(STORAGE, ramesh.id), { recursive: true });
-    await fs.writeFile(path.join(STORAGE, key), buf);
+    await putFile(key, buf);
     const date = new Date();
     date.setMonth(date.getMonth() - r.monthsAgo);
     const doc = await db.medicalDocument.create({

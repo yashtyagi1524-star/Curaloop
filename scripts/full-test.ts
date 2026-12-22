@@ -107,8 +107,8 @@ async function main() {
   const img = await call("uploadDocument", [{ title: "Test Image Report", category: "IMAGING", facility: "", documentDate: "2026-02-01", file: new File([PNG], "scan.png", { type: "image/png" }) }], R);
   check("upload PNG image", img.r.ok === true && !!img.r.redirectTo, img.r.error);
   const imgDoc = await db.medicalDocument.findFirstOrThrow({ where: { userId: ramesh.id, title: "Test Image Report" } });
-  const big = await call("uploadDocument", [{ title: "Too big", category: "OTHER", documentDate: "2026-02-01", file: new File([Buffer.alloc(10 * 1024 * 1024 + 10, 0x25)], "big.pdf") }], R);
-  check("reject file > 10 MB", big.r.ok === false, big.r.error);
+  const big = await call("uploadDocument", [{ title: "Too big", category: "OTHER", documentDate: "2026-02-01", file: new File([Buffer.alloc(4 * 1024 * 1024 + 10, 0x25)], "big.pdf") }], R);
+  check("reject file > 4 MB", big.r.ok === false, big.r.error);
   const fut = await call("uploadDocument", [{ title: "Future", category: "OTHER", documentDate: "2999-01-01", file: new File([PNG], "a.png") }], R);
   check("reject future document date", fut.r.ok === false);
   const search = await page("/records?q=Lipid", R);

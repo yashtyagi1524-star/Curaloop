@@ -2,9 +2,15 @@ import "server-only";
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import { db } from "./db";
 
-// Private local storage OUTSIDE /public. Files are only served through an
+// Private file storage. Files are never public: they are only served through an
 // authenticated, permission-checked route (/api/documents/[id]/file).
+//
+// STORAGE_DRIVER="local" (default): files on disk in STORAGE_DIR (outside /public).
+// STORAGE_DRIVER="db": file bytes in the StoredFile table — for serverless hosts
+//   such as Vercel, which have no persistent disk.
+const DRIVER = process.env.STORAGE_DRIVER === "db" ? "db" : "local";
 const ROOT = path.resolve(process.cwd(), process.env.STORAGE_DIR || "./storage");
 
 function resolveKey(key: string) {
@@ -15,17 +21,30 @@ function resolveKey(key: string) {
 
 export async function saveFile(userId: string, buf: Buffer, ext: string) {
   const key = `${userId}/${crypto.randomUUID()}.${ext}`;
+  if (DRIVER === "db") {
+    await db.storedFile.create({ data: { key, data: new Uint8Array(buf) } });
+    return key;
+  }
   const p = resolveKey(key);
   await fs.mkdir(path.dirname(p), { recursive: true });
   await fs.writeFile(p, buf);
   return key;
 }
 
-export async function readFile(key: string) {
+export async function readFile(key: string): Promise<Buffer> {
+  if (DRIVER === "db") {
+    const f = await db.storedFile.findUnique({ where: { key } });
+    if (!f) throw new Error("File not found");
+    return Buffer.from(f.data);
+  }
   return fs.readFile(resolveKey(key));
 }
 
 export async function deleteFile(key: string) {
+  if (DRIVER === "db") {
+    await db.storedFile.deleteMany({ where: { key } });
+    return;
+  }
   await fs.rm(resolveKey(key), { force: true });
 }
 

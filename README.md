@@ -40,7 +40,7 @@ All demo reports are generated PDFs stamped **"DEMO DATA – SYNTHETIC SAMPLE �
 | Auth | Register/login/logout, bcrypt (cost 12), signed HTTP-only JWT session cookie, patient/caregiver roles, rate-limited login & register |
 | Onboarding | 3-step wizard (DOB, optional gender/blood group, allergies, documented conditions, emergency contact). Editable in Settings |
 | Dashboard | Greeting, profile summary, today's dose checklist, 7-day medication log chart, next appointment, recent reports, conditions, timeline preview, Care Circle activity, quick actions. All from the DB |
-| Medical records | Upload PDF/JPG/PNG (≤10 MB, magic-byte validated), private storage, search + filter by category/date, detail view with inline preview, secure download, delete with confirmation |
+| Medical records | Upload PDF/JPG/PNG (≤4 MB, magic-byte validated), private storage, search + filter by category/date, detail view with inline preview, secure download, delete with confirmation |
 | AI explanations | PDF text extraction → OpenAI (JSON mode) → validated with Zod → saved. Images go to the vision model. Strict safety prompt (no diagnosis, no normal/abnormal labels, no prescribing, document treated as untrusted data). Clear error + retry when AI is unavailable; nothing is faked |
 | Timeline | Auto-built from uploads, medications and appointments. Filter by year/type, search, links to documents and explanations |
 | Health guidance | Rule-based educational content for Diabetes, Hypertension, Thyroid, labelled "Educational Content" and highlighted when matching a documented condition |
@@ -96,15 +96,16 @@ src/
 | `AUTH_SECRET` | yes | ≥32 random chars used to sign sessions (`openssl rand -base64 32`) |
 | `OPENAI_API_KEY` | for AI | Enables report explanations. Without it, the app shows "AI not configured" |
 | `OPENAI_MODEL` | no | Default `gpt-4o-mini` (must support JSON mode + vision for images) |
+| `STORAGE_DRIVER` | no | `local` (disk, default) or `db` (database, **required on Vercel**) |
 | `STORAGE_DIR` | no | Local private folder, default `./storage` |
-| `STORAGE_ENDPOINT` / `STORAGE_BUCKET` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` | prod | S3-compatible storage (see Deployment) |
+| `SEED_DEMO_DATA` | no | `true` seeds demo accounts once during the Vercel build |
 
 ## Testing
 
 ```bash
 npm test             # unit tests: permission rules
 npm run build && npm start   # then, in another terminal:
-npm run test:e2e     # 46 end-to-end checks against the running server
+npm run test:e2e     # 125 end-to-end checks against the running server
 ```
 
 The e2e suites cover: page rendering per role, anonymous redirect, file access (owner 200, anonymous 401, wrong permission 403, other patient 404/IDOR), cross-user data isolation, immediate revocation, register/login (weak password, duplicate, wrong password, HttpOnly cookie, bcrypt hash), onboarding, PDF upload + text extraction, spoofed-file rejection, honest AI failure, medication create/validate/log, appointment date validation, cross-user delete blocked, invite + accept.
@@ -119,16 +120,36 @@ The e2e suites cover: page rendering per role, anonymous redirect, file access (
 - Audit log for uploads, views by caregivers, downloads, deletions, AI runs, invites, permission changes and revocations.
 - AI prompt treats document content as untrusted data; output is schema-validated before saving.
 
-## Deployment
+## Deployment (Vercel)
 
-1. **Database**: in `prisma/schema.prisma` set `provider = "postgresql"`, point `DATABASE_URL` at managed Postgres (Neon, Supabase, RDS), and run `npx prisma migrate deploy` in your build step. Enum-like fields are strings validated by Zod, so the schema ports as-is (regenerate migrations once for Postgres with `prisma migrate dev`).
-2. **Storage**: serverless hosts (e.g. Vercel) have no persistent disk. Replace the four functions in [src/lib/storage.ts](src/lib/storage.ts) (`saveFile`, `readFile`, `deleteFile`) with an S3-compatible client using the `STORAGE_*` variables and a **private** bucket. The download route already streams through the server, so no public URLs are needed.
-3. **Env**: set all variables above in your host's dashboard. Never commit `.env`.
-4. **Rate limiting**: swap `src/lib/rate-limit.ts` for a Redis/Upstash limiter when running more than one instance.
+The repo includes [vercel.json](vercel.json) and [scripts/vercel-build.mjs](scripts/vercel-build.mjs). On every deploy the build script:
+1. derives a PostgreSQL schema from `prisma/schema.prisma` (SQLite stays the local default),
+2. creates/updates the tables with `prisma db push` (it refuses changes that would lose data),
+3. seeds the synthetic demo accounts **once** if `SEED_DEMO_DATA=true`,
+4. runs `next build`.
+
+**Steps**
+1. On [vercel.com/new](https://vercel.com/new), import the GitHub repo. Leave the framework and build settings as detected.
+2. In the project, open **Storage → Create Database → Neon (Postgres)** and connect it. This adds `DATABASE_URL`.
+3. In **Settings → Environment Variables** add:
+
+   | Name | Value |
+   |---|---|
+   | `AUTH_SECRET` | 32+ random characters (`openssl rand -base64 32`) |
+   | `STORAGE_DRIVER` | `db` |
+   | `SEED_DEMO_DATA` | `true` (optional: demo accounts) |
+   | `OPENAI_API_KEY` | your key (optional: AI explanations) |
+
+4. **Deployments → Redeploy.** Every push to `main` then deploys automatically.
+
+**Serverless notes**
+- Uploads are capped at **4 MB** because Vercel functions reject request bodies over 4.5 MB.
+- With `STORAGE_DRIVER=db`, files live in a separate `StoredFile` table and are still served only through the authorized download route. For heavy use, swap [src/lib/storage.ts](src/lib/storage.ts) for a private S3-compatible bucket.
+- Rate limits are in-memory per instance. Use Redis/Upstash for strict limits across instances.
 
 ## Known limitations (MVP)
 
 - OCR for scanned PDFs is not built in: scanned PDFs show a clear message asking for a JPG/PNG photo, which is read by the vision model.
-- Storage is local-disk only; S3 adapter is documented, not implemented.
+- File storage is local disk or the database; a dedicated object-storage adapter (S3) is not implemented.
 - Invitations are delivered in-app (no outbound email).
 - Reminders are generated when the app is opened (no background scheduler/push service).
