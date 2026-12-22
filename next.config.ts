@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["unpdf"],
   experimental: {
     serverActions: { bodySizeLimit: "11mb" }, // 10 MB uploads + form overhead
+    middlewareClientMaxBodySize: "11mb", // middleware otherwise truncates bodies at 10 MB
   },
   async headers() {
     return [

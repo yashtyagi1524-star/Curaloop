@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getContext } from "@/lib/permissions";
@@ -7,6 +8,8 @@ import { DISCLAIMER } from "@/lib/constants";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  // Checked here (outside the loading boundary) so it is a real HTTP redirect.
+  if (user.role === "PATIENT" && !user.onboarded) redirect("/onboarding");
   const ctx = await getContext();
   if (ctx) await ensureDailyReminders(user.id, ctx.patientId);
   const [unread, memberships] = await Promise.all([
