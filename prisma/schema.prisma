@@ -1,0 +1,222 @@
+// CuraLoop AI — Prisma schema
+// SQLite for local MVP. To move to PostgreSQL: change provider to "postgresql"
+// and DATABASE_URL. Enum-like fields are stored as strings and validated with Zod
+// (see src/lib/constants.ts) so the schema stays portable.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("PATIENT") // PATIENT | CAREGIVER
+  onboarded    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile        UserProfile?
+  conditions     Condition[]
+  documents      MedicalDocument[]
+  medications    Medication[]
+  appointments   Appointment[]
+  timeline       TimelineEvent[]
+  notifications  Notification[]
+  caringFor      CareCircleMember[] @relation("caregiver")
+  careCircle     CareCircleMember[] @relation("patient")
+  invitationsOut CareCircleInvitation[]
+  auditLogs      AuditLog[]         @relation("auditPatient")
+}
+
+model UserProfile {
+  id               String    @id @default(uuid())
+  userId           String    @unique
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateOfBirth      DateTime?
+  gender           String?
+  bloodGroup       String?
+  allergies        String?
+  emergencyName    String?
+  emergencyPhone   String?
+  emergencyRelation String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model Condition {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  notes       String?
+  diagnosedOn DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model MedicalDocument {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  category      String // LAB_REPORT | PRESCRIPTION | DISCHARGE_SUMMARY | IMAGING | OTHER
+  facility      String?
+  documentDate  DateTime
+  fileKey       String // private storage key, never a public URL
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  extractedText String?
+  status        String   @default("UPLOADED") // UPLOADED | PROCESSING | EXPLAINED | FAILED
+  isDemo        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  explanation AIExplanation?
+
+  @@index([userId, documentDate])
+  @@index([userId, category])
+}
+
+model AIExplanation {
+  id         String          @id @default(uuid())
+  documentId String          @unique
+  document   MedicalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  content    String // JSON: structured explanation
+  model      String
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+}
+
+model Medication {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  dosage      String // as prescribed, free text — never modified by the app
+  morning     Boolean   @default(false)
+  evening     Boolean   @default(false)
+  startDate   DateTime
+  endDate     DateTime?
+  doctor      String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  logs MedicationLog[]
+
+  @@index([userId, active])
+}
+
+model MedicationLog {
+  id           String     @id @default(uuid())
+  medicationId String
+  medication   Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  date         String // YYYY-MM-DD
+  slot         String // MORNING | EVENING
+  status       String // TAKEN | SKIPPED
+  recordedById String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([medicationId, date, slot])
+  @@index([date])
+}
+
+model Appointment {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doctor    String
+  hospital  String?
+  dateTime  DateTime
+  purpose   String
+  notes     String?
+  status    String   @default("SCHEDULED") // SCHEDULED | COMPLETED | CANCELLED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, dateTime])
+}
+
+model CareCircleMember {
+  id          String   @id @default(uuid())
+  patientId   String
+  patient     User     @relation("patient", fields: [patientId], references: [id], onDelete: Cascade)
+  caregiverId String
+  caregiver   User     @relation("caregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  permission  String // VIEW_RECORDS | VIEW_REMINDERS | FULL_ACCESS
+  relation    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([patientId, caregiverId])
+  @@index([caregiverId])
+}
+
+model CareCircleInvitation {
+  id         String   @id @default(uuid())
+  patientId  String
+  patient    User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  email      String
+  permission String
+  relation   String?
+  status     String   @default("PENDING") // PENDING | ACCEPTED | DECLINED | REVOKED
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([email, status])
+  @@index([patientId])
+}
+
+model TimelineEvent {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       String // DOCUMENT | LAB_TEST | PRESCRIPTION | APPOINTMENT | MEDICATION | OTHER
+  title      String
+  detail     String?
+  date       DateTime
+  documentId String?
+  sourceId   String? // id of appointment/medication that created it
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId, date])
+  @@index([sourceId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // MEDICATION | APPOINTMENT | INVITATION | INVITE_ACCEPTED | DOCUMENT
+  title     String
+  body      String?
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String
+  patientId String
+  patient   User     @relation("auditPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  action    String
+  target    String?
+  createdAt DateTime @default(now())
+
+  @@index([patientId, createdAt])
+}
